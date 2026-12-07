@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control de Accesos NFC</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; padding: 30px 15px; background: #f4f6f8; }
+    button { font-size: 20px; padding: 18px 30px; background: #1a73e8; color: white; border: none; border-radius: 12px; cursor: pointer; width: 100%; max-width: 350px; }
+    #estado { margin-top: 25px; font-size: 18px; padding: 20px; border-radius: 10px; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
+    .ok { color: #0f9d58; font-weight: bold; }
+    .error { color: #d93025; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h2>Control de Accesos NFC</h2>
+  <button id="btnIniciar" onclick="iniciarNFC()">Activar Lector NFC</button>
+  <div id="estado">Pulsa el botón azul y acerca una tarjeta de autobús.</div>
+
+  <script>
+    const DOMINIO = "docs." + "google.com" + "/forms/d/e/";
+    const FORM_ID = "1FAIpQLScEj5_z2fZEXI03CljWR_WD41cqvvyCC-qgi6hWnKOUy3v4RQ";
+    const FORM_URL = "https://" + DOMINIO + FORM_ID + "/formResponse";
+    const ENTRY_ID = "entry.682332273";
+
+    async function iniciarNFC() {
+      const estado = document.getElementById("estado");
+      if (!("NDEFReader" in window)) {
+        estado.innerHTML = '<span class="error">Este navegador no soporta Web NFC. Ábrelo en Google Chrome en Android.</span>';
+        return;
+      }
+
+      try {
+        const ndef = new NDEFReader();
+        await ndef.scan();
+        document.getElementById("btnIniciar").style.display = "none";
+        estado.innerHTML = "🟢 <b>Lector activo.</b><br>Acerca las tarjetas de una en una...";
+
+        ndef.onreading = async (event) => {
+          const uid = event.serialNumber || "SIN_UID";
+          estado.innerHTML = `⏳ Registrando tarjeta: <b>${uid}</b>...`;
+
+          const urlEnvio = `${FORM_URL}?usp=pp_url&${ENTRY_ID}=${encodeURIComponent(uid)}&submit=Submit`;
+          
+          try {
+            await fetch(urlEnvio, { mode: "no-cors" });
+            if (navigator.vibrate) navigator.vibrate(150);
+            estado.innerHTML = `<span class="ok">✅ ¡Registrado!</span><br><br>Código tarjeta: <b>${uid}</b><br><small>Acerca la siguiente tarjeta...</small>`;
+          } catch (err) {
+            estado.innerHTML = `<span class="error">❌ Error de red al enviar ${uid}</span>`;
+          }
+        };
+
+        ndef.onreadingerror = () => {
+          estado.innerHTML = '<span class="error">⚠️ No se pudo leer bien. Vuelve a acercar la tarjeta.</span>';
+        };
+      } catch (error) {
+        estado.innerHTML = `<span class="error">Error al activar NFC: ${error}</span>`;
+      }
+    }
+  </script>
+</body>
+</html>
