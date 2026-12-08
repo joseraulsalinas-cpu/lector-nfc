@@ -5,11 +5,57 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Control de Accesos NFC</title>
   <style>
-    body { font-family: sans-serif; text-align: center; padding: 30px 15px; background: #f4f6f8; }
-    button { font-size: 20px; padding: 18px 30px; background: #1a73e8; color: white; border: none; border-radius: 12px; cursor: pointer; width: 100%; max-width: 350px; }
-    #estado { margin-top: 25px; font-size: 18px; padding: 20px; border-radius: 10px; background: white; box-shadow: 0 2px 6px rgba(0,0,0,0.1); }
-    .ok { color: #0f9d58; font-weight: bold; }
-    .error { color: #d93025; font-weight: bold; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      text-align: center;
+      padding: 30px 15px;
+      background: #f4f6f8;
+      color: #202124;
+      margin: 0;
+    }
+    h2 {
+      margin-bottom: 20px;
+    }
+    button {
+      font-size: 20px;
+      padding: 18px 30px;
+      background: #1a73e8;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      width: 100%;
+      max-width: 350px;
+      box-shadow: 0 2px 6px rgba(26, 115, 232, 0.3);
+    }
+    button:active {
+      background: #1557b0;
+    }
+    #estado {
+      margin: 25px auto 0;
+      max-width: 420px;
+      font-size: 18px;
+      line-height: 1.45;
+      padding: 22px;
+      border-radius: 12px;
+      background: white;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .ok {
+      color: #0f9d58;
+      font-weight: bold;
+      font-size: 20px;
+    }
+    .error {
+      color: #d93025;
+      font-weight: bold;
+    }
+    .subtexto {
+      display: block;
+      margin-top: 8px;
+      color: #5f6368;
+      font-size: 14px;
+    }
   </style>
 </head>
 <body>
@@ -23,8 +69,80 @@
     const FORM_URL = "https://" + DOMINIO + FORM_ID + "/formResponse";
     const ENTRY_ID = "entry.682332273";
 
+    const TIEMPO_RETORNO_MS = 1500; // Tiempo visible del mensaje antes de volver a listo
+    const COOLDOWN_LECTURA_MS = 1200; // Evita leer la misma tarjeta dos veces seguidas
+
+    let audioCtx = null;
+    let procesando = false;
+    let ultimaLecturaTimestamp = 0;
+    let timerRetorno = null;
+
+    function prepararAudio() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function reproducirPitido(tipo = "ok") {
+      if (!audioCtx) return;
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+
+      const ahora = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      if (tipo === "ok") {
+        // Pitido agudo breve tipo lector de tarjetas / validadora
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(1850, ahora);
+        gain.gain.setValueAtTime(0.001, ahora);
+        gain.gain.exponentialRampToValueAtTime(0.25, ahora + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.14);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(ahora);
+        osc.stop(ahora + 0.15);
+      } else {
+        // Tono grave corto para error
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(320, ahora);
+        gain.gain.setValueAtTime(0.001, ahora);
+        gain.gain.exponentialRampToValueAtTime(0.18, ahora + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.22);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(ahora);
+        osc.stop(ahora + 0.23);
+      }
+    }
+
+    function mostrarPantallaInicialListo() {
+      const estado = document.getElementById("estado");
+      estado.innerHTML = '🟢 <b>Lector activo y listo.</b><span class="subtexto">Acerca la siguiente tarjeta...</span>';
+    }
+
+    function programarRetornoPantallaInicial(delayMs = TIEMPO_RETORNO_MS) {
+      if (timerRetorno) clearTimeout(timerRetorno);
+      timerRetorno = setTimeout(() => {
+        procesando = false;
+        mostrarPantallaInicialListo();
+      }, delayMs);
+    }
+
     async function iniciarNFC() {
       const estado = document.getElementById("estado");
+      prepararAudio();
+
       if (!("NDEFReader" in window)) {
         estado.innerHTML = '<span class="error">Este navegador no soporta Web NFC. Ábrelo en Google Chrome en Android.</span>';
         return;
@@ -33,31 +151,54 @@
       try {
         const ndef = new NDEFReader();
         await ndef.scan();
+
         document.getElementById("btnIniciar").style.display = "none";
-        estado.innerHTML = "🟢 <b>Lector activo.</b><br>Acerca las tarjetas de una en una...";
+        procesando = false;
+        mostrarPantallaInicialListo();
 
         ndef.onreading = async (event) => {
+          const ahora = Date.now();
+          if (procesando || (ahora - ultimaLecturaTimestamp) < COOLDOWN_LECTURA_MS) {
+            return;
+          }
+
+          procesando = true;
+          ultimaLecturaTimestamp = ahora;
+          if (timerRetorno) clearTimeout(timerRetorno);
+
           const uid = event.serialNumber || "SIN_UID";
           estado.innerHTML = `⏳ Registrando tarjeta: <b>${uid}</b>...`;
 
           const urlEnvio = `${FORM_URL}?usp=pp_url&${ENTRY_ID}=${encodeURIComponent(uid)}&submit=Submit`;
-          
+
           try {
             await fetch(urlEnvio, { mode: "no-cors" });
-            if (navigator.vibrate) navigator.vibrate(150);
-            estado.innerHTML = `<span class="ok">✅ ¡Registrado!</span><br><br>Código tarjeta: <b>${uid}</b><br><small>Acerca la siguiente tarjeta...</small>`;
+
+            reproducirPitido("ok");
+            if (navigator.vibrate) navigator.vibrate(140);
+
+            estado.innerHTML = `<span class="ok">✅ ¡Registrado!</span><br><br>Código tarjeta: <b>${uid}</b><span class="subtexto">Volviendo a pantalla de lectura...</span>`;
+            programarRetornoPantallaInicial(TIEMPO_RETORNO_MS);
           } catch (err) {
-            estado.innerHTML = `<span class="error">❌ Error de red al enviar ${uid}</span>`;
+            reproducirPitido("error");
+            if (navigator.vibrate) navigator.vibrate([100, 70, 100]);
+
+            estado.innerHTML = `<span class="error">❌ Error de red al enviar ${uid}</span><span class="subtexto">Volviendo a pantalla de lectura...</span>`;
+            programarRetornoPantallaInicial(2000);
           }
         };
 
         ndef.onreadingerror = () => {
-          estado.innerHTML = '<span class="error">⚠️ No se pudo leer bien. Vuelve a acercar la tarjeta.</span>';
+          reproducirPitido("error");
+          estado.innerHTML = '<span class="error">⚠️ No se pudo leer bien.</span><span class="subtexto">Vuelve a acercar la tarjeta.</span>';
+          programarRetornoPantallaInicial(1400);
         };
       } catch (error) {
+        reproducirPitido("error");
         estado.innerHTML = `<span class="error">Error al activar NFC: ${error}</span>`;
       }
     }
   </script>
 </body>
 </html>
+
