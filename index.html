@@ -98,33 +98,49 @@
       const ahora = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
+      const compresor = audioCtx.createDynamicsCompressor();
+
+      // Ajuste del compresor para maximizar sonoridad sin saturación brusca
+      compresor.threshold.setValueAtTime(-12, ahora);
+      compresor.knee.setValueAtTime(10, ahora);
+      compresor.ratio.setValueAtTime(12, ahora);
+      compresor.attack.setValueAtTime(0.003, ahora);
+      compresor.release.setValueAtTime(0.15, ahora);
 
       if (tipo === "ok") {
-        // Pitido agudo breve tipo lector de tarjetas / validadora
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(1850, ahora);
+        // Onda cuadrada a ~2300 Hz: muy audible y tipo lector de tarjetas
+        osc.type = "square";
+        osc.frequency.setValueAtTime(2300, ahora);
+
         gain.gain.setValueAtTime(0.001, ahora);
-        gain.gain.exponentialRampToValueAtTime(0.25, ahora + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.14);
+        gain.gain.linearRampToValueAtTime(0.85, ahora + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.16);
 
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(compresor);
+        compresor.connect(audioCtx.destination);
+
         osc.start(ahora);
-        osc.stop(ahora + 0.15);
+        osc.stop(ahora + 0.17);
       } else {
-        // Tono grave corto para error
+        // Doble tono grave para error
         osc.type = "sawtooth";
-        osc.frequency.setValueAtTime(320, ahora);
+        osc.frequency.setValueAtTime(340, ahora);
+        osc.frequency.setValueAtTime(240, ahora + 0.11);
+
         gain.gain.setValueAtTime(0.001, ahora);
-        gain.gain.exponentialRampToValueAtTime(0.18, ahora + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.22);
+        gain.gain.linearRampToValueAtTime(0.75, ahora + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.24);
 
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(compresor);
+        compresor.connect(audioCtx.destination);
+
         osc.start(ahora);
-        osc.stop(ahora + 0.23);
+        osc.stop(ahora + 0.25);
       }
     }
+
 
     function mostrarPantallaInicialListo() {
       const estado = document.getElementById("estado");
