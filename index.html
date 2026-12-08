@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Control de Accesos NFC</title>
+  <title>Control d'accés</title>
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
@@ -59,9 +59,9 @@
   </style>
 </head>
 <body>
-  <h2>Control de Accesos NFC</h2>
-  <button id="btnIniciar" onclick="iniciarNFC()">Activar Lector NFC</button>
-  <div id="estado">Pulsa el botón azul y acerca una tarjeta de autobús.</div>
+  <h2>Control d'accés</h2>
+  <button id="btnIniciar" onclick="iniciarNFC()">Activar Lector</button>
+  <div id="estado">Premeu el botó blau i apropeu una targeta d'autobús.</div>
 
   <script>
     const DOMINIO = "docs." + "google.com" + "/forms/d/e/";
@@ -193,13 +193,13 @@
             reproducirPitido("ok");
             if (navigator.vibrate) navigator.vibrate(140);
 
-            estado.innerHTML = `<span class="ok">✅ ¡Registrado!</span><br><br>Código tarjeta: <b>${uid}</b><span class="subtexto">Volviendo a pantalla de lectura...</span>`;
+            estado.innerHTML = `<span class="ok">✅ ¡Registrat!</span><br><br>Código tarjeta: <b>${uid}</b><span class="subtexto">Tornant a pantalla de lectura...</span>`;
             programarRetornoPantallaInicial(TIEMPO_RETORNO_MS);
           } catch (err) {
             reproducirPitido("error");
             if (navigator.vibrate) navigator.vibrate([100, 70, 100]);
 
-            estado.innerHTML = `<span class="error">❌ Error de red al enviar ${uid}</span><span class="subtexto">Volviendo a pantalla de lectura...</span>`;
+            estado.innerHTML = `<span class="error">❌ Error de red al enviar ${uid}</span><span class="subtexto">Tornant a pantalla de lectura...</span>`;
             programarRetornoPantallaInicial(2000);
           }
         };
